@@ -12,7 +12,6 @@
       --muted: #94a3b8;
       --accent: #22c55e;
       --blue: #3b82f6;
-      --red: #ef4444;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body {
@@ -30,6 +29,11 @@
       background: var(--accent); color: #052e16; font-weight: bold; border: none; cursor: pointer;
     }
     button.primary:disabled { opacity: 0.6; }
+    .badge {
+      display: inline-block; font-size: 0.75rem; padding: 4px 8px;
+      border-radius: 999px; background: #1e293b; color: var(--muted);
+      border: 1px solid #334155; margin-bottom: 12px;
+    }
     .match-card {
       background: var(--card); border-radius: 12px; padding: 14px;
       margin-bottom: 12px; border: 1px solid #334155;
@@ -60,6 +64,7 @@
     <option value="BL1">Bundesliga (អាល្លឺម៉ង់)</option>
   </select>
 
+  <div id="status-badge"></div>
   <div id="matches"><div class="loading">កំពុងទាញគូប្រកួត...</div></div>
 
   <script>
@@ -76,7 +81,9 @@
     async function loadMatches() {
       const league = document.getElementById("league").value;
       const box = document.getElementById("matches");
+      const badge = document.getElementById("status-badge");
       box.innerHTML = `<div class="loading">កំពុងទាញគូប្រកួត...</div>`;
+      badge.innerHTML = "";
 
       try {
         const res = await fetch(`${WORKER_URL}/matches?league=${league}`);
@@ -90,6 +97,12 @@
 
         if (!res.ok || data.error) {
           throw new Error(data.error || `HTTP ${res.status}`);
+        }
+
+        if (data.source === "live") {
+          badge.innerHTML = `<span class="badge">🟢 Live API Matches</span>`;
+        } else {
+          badge.innerHTML = `<span class="badge">🟡 Sample Matches ${data.note ? "(" + data.note + ")" : ""}</span>`;
         }
 
         if (!data.matches || data.matches.length === 0) {
@@ -139,20 +152,20 @@
         resBox.innerHTML = `
           <div class="result-box">
             <div class="stats-row">
-              <span>${home}: <b>${p.home_win_prob}%</b></span>
-              <span>ស្មើ: <b>${p.draw_prob}%</b></span>
-              <span>${away}: <b>${p.away_win_prob}%</b></span>
+              <span>${home}: <b>${p.home_win_prob ?? "-"}%</b></span>
+              <span>ស្មើ: <b>${p.draw_prob ?? "-"}%</b></span>
+              <span>${away}: <b>${p.away_win_prob ?? "-"}%</b></span>
             </div>
             <div class="bar">
-              <div class="b-home" style="width:${p.home_win_prob}%"></div>
-              <div class="b-draw" style="width:${p.draw_prob}%"></div>
-              <div class="b-away" style="width:${p.away_win_prob}%"></div>
+              <div class="b-home" style="width:${p.home_win_prob || 0}%"></div>
+              <div class="b-draw" style="width:${p.draw_prob || 0}%"></div>
+              <div class="b-away" style="width:${p.away_win_prob || 0}%"></div>
             </div>
-            <div class="stats-row"><span>ពិន្ទុរំពឹងទុក:</span> <b>${p.predicted_score}</b></div>
-            <div class="stats-row"><span>Over/Under 2.5:</span> <b>${p.over_under_25}</b></div>
-            <div class="stats-row"><span>ជម្រើសល្អបំផុត:</span> <span class="pick">${p.best_pick}</span></div>
+            <div class="stats-row"><span>ពិន្ទុរំពឹងទុក:</span> <b>${p.predicted_score || "-"}</b></div>
+            <div class="stats-row"><span>Over/Under 2.5:</span> <b>${p.over_under_25 || "-"}</b></div>
+            <div class="stats-row"><span>ជម្រើសល្អបំផុត:</span> <span class="pick">${p.best_pick || "-"}</span></div>
             <p style="font-size:0.9rem; line-height:1.5; margin:10px 0 0; color:#cbd5e1;">
-              ${p.analysis_km}
+              ${p.analysis_km || ""}
             </p>
           </div>
         `;
