@@ -46,7 +46,7 @@
     .b-away { background: var(--blue); }
     .stats-row { display: flex; justify-content: space-between; font-size: 0.9rem; margin: 6px 0; }
     .pick { color: var(--accent); font-weight: bold; }
-    .loading { text-align: center; color: var(--muted); padding: 20px; }
+    .loading { text-align: center; color: var(--muted); padding: 20px; word-break: break-word; }
   </style>
 </head>
 <body>
@@ -63,8 +63,7 @@
   <div id="matches"><div class="loading">កំពុងទាញគូប្រកួត...</div></div>
 
   <script>
-    // ប្តូរ URL នេះទៅជា Cloudflare Worker របស់បង
-    const WORKER_URL = "https://YOUR-WORKER-NAME.workers.dev";
+    const WORKER_URL = "https://footballl-ai.xingxuongg168.workers.dev";
 
     function formatDate(utcStr) {
       const d = new Date(utcStr);
@@ -81,11 +80,23 @@
 
       try {
         const res = await fetch(`${WORKER_URL}/matches?league=${league}`);
-        const data = await res.json();
+        const text = await res.text();
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          throw new Error(`Invalid JSON (${res.status}): ${text.slice(0, 180)}`);
+        }
+
+        if (!res.ok || data.error) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+
         if (!data.matches || data.matches.length === 0) {
           box.innerHTML = `<div class="loading">មិនទាន់មានគូប្រកួតទេ។</div>`;
           return;
         }
+
         box.innerHTML = data.matches.map((m, i) => `
           <div class="match-card">
             <div class="teams">${m.home} 🆚 ${m.away}</div>
@@ -113,8 +124,17 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ home, away, league, matchDate })
         });
-        const p = await res.json();
-        if (p.error) throw new Error(p.error);
+        const text = await res.text();
+        let p;
+        try {
+          p = JSON.parse(text);
+        } catch {
+          throw new Error(`Invalid JSON (${res.status}): ${text.slice(0, 180)}`);
+        }
+
+        if (!res.ok || p.error) {
+          throw new Error(p.error || `HTTP ${res.status}`);
+        }
 
         resBox.innerHTML = `
           <div class="result-box">
@@ -137,7 +157,7 @@
           </div>
         `;
       } catch (e) {
-        resBox.innerHTML = `<div style="color:#ef4444; font-size:0.9rem; margin-top:8px;">Error: ${e.message}</div>`;
+        resBox.innerHTML = `<div style="color:#ef4444; font-size:0.9rem; margin-top:8px; word-break:break-word;">Error: ${e.message}</div>`;
       } finally {
         btn.disabled = false;
         btn.textContent = "🔄 វិភាគម្តងទៀត";
