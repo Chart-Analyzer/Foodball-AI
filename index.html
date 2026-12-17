@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Football Predictor</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --blue: #3b82f6;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 16px;
+      background: var(--bg); color: var(--text);
+      max-width: 500px; margin-inline: auto;
+    }
+    h1 { font-size: 1.4rem; margin: 0 0 12px; text-align: center; }
+    select, button {
+      width: 100%; padding: 12px; border-radius: 10px;
+      border: 1px solid #334155; background: var(--card); color: var(--text);
+      font-size: 1rem; margin-bottom: 12px;
+    }
+    button.primary {
+      background: var(--accent); color: #052e16; font-weight: bold; border: none; cursor: pointer;
+    }
+    button.primary:disabled { opacity: 0.6; }
+    .match-card {
+      background: var(--card); border-radius: 12px; padding: 14px;
+      margin-bottom: 12px; border: 1px solid #334155;
+    }
+    .teams { font-size: 1.05rem; font-weight: bold; margin-bottom: 4px; }
+    .date { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+    .result-box {
+      margin-top: 12px; padding: 12px; border-radius: 10px;
+      background: #0f172a; border: 1px solid #334155;
+    }
+    .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 8px 0; }
+    .b-home { background: var(--accent); }
+    .b-draw { background: var(--muted); }
+    .b-away { background: var(--blue); }
+    .stats-row { display: flex; justify-content: space-between; font-size: 0.9rem; margin: 6px 0; }
+    .pick { color: var(--accent); font-weight: bold; }
+    .loading { text-align: center; color: var(--muted); padding: 20px; }
+  </style>
+</head>
+<body>
+  <h1>⚽ AI ទស្សន៍ទាយបាល់ទាត់</h1>
+
+  <select id="league" onchange="loadMatches()">
+    <option value="PL">Premier League (អង់គ្លេស)</option>
+    <option value="PD">La Liga (អេស្ប៉ាញ)</option>
+    <option value="CL">Champions League</option>
+    <option value="SA">Serie A (អ៊ីតាលី)</option>
+    <option value="BL1">Bundesliga (អាល្លឺម៉ង់)</option>
+  </select>
+
+  <div id="matches"><div class="loading">កំពុងទាញគូប្រកួត...</div></div>
+
+  <script>
+    // ប្តូរ URL នេះទៅជា Cloudflare Worker របស់បង
+    const WORKER_URL = "https://YOUR-WORKER-NAME.workers.dev";
+
+    function formatDate(utcStr) {
+      const d = new Date(utcStr);
+      return d.toLocaleString("km-KH", {
+        timeZone: "Asia/Phnom_Penh",
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+      });
+    }
+
+    async function loadMatches() {
+      const league = document.getElementById("league").value;
+      const box = document.getElementById("matches");
+      box.innerHTML = `<div class="loading">កំពុងទាញគូប្រកួត...</div>`;
+
+      try {
+        const res = await fetch(`${WORKER_URL}/matches?league=${league}`);
+        const data = await res.json();
+        if (!data.matches || data.matches.length === 0) {
+          box.innerHTML = `<div class="loading">មិនទាន់មានគូប្រកួតទេ។</div>`;
+          return;
+        }
+        box.innerHTML = data.matches.map((m, i) => `
+          <div class="match-card">
+            <div class="teams">${m.home} 🆚 ${m.away}</div>
+            <div class="date">📅 ${formatDate(m.utcDate)} (GMT+7)</div>
+            <button class="primary" id="btn-${i}" onclick="predictMatch(${i}, '${m.home.replace(/'/g, "\\'")}', '${m.away.replace(/'/g, "\\'")}', '${league}', '${m.utcDate}')">
+              🤖 វិភាគដោយ AI
+            </button>
+            <div id="res-${i}"></div>
+          </div>
+        `).join("");
+      } catch (e) {
+        box.innerHTML = `<div class="loading" style="color:#ef4444">មានបញ្ហាក្នុងការទាញទិន្នន័យ: ${e.message}</div>`;
+      }
+    }
+
+    async function predictMatch(idx, home, away, league, matchDate) {
+      const btn = document.getElementById(`btn-${idx}`);
+      const resBox = document.getElementById(`res-${idx}`);
+      btn.disabled = true;
+      btn.textContent = "⏳ កំពុងវិភាគ...";
+
+      try {
+        const res = await fetch(`${WORKER_URL}/predict`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ home, away, league, matchDate })
+        });
+        const p = await res.json();
+        if (p.error) throw new Error(p.error);
+
+        resBox.innerHTML = `
+          <div class="result-box">
+            <div class="stats-row">
+              <span>${home}: <b>${p.home_win_prob}%</b></span>
+              <span>ស្មើ: <b>${p.draw_prob}%</b></span>
+              <span>${away}: <b>${p.away_win_prob}%</b></span>
+            </div>
+            <div class="bar">
+              <div class="b-home" style="width:${p.home_win_prob}%"></div>
+              <div class="b-draw" style="width:${p.draw_prob}%"></div>
+              <div class="b-away" style="width:${p.away_win_prob}%"></div>
+            </div>
+            <div class="stats-row"><span>ពិន្ទុរំពឹងទុក:</span> <b>${p.predicted_score}</b></div>
+            <div class="stats-row"><span>Over/Under 2.5:</span> <b>${p.over_under_25}</b></div>
+            <div class="stats-row"><span>ជម្រើសល្អបំផុត:</span> <span class="pick">${p.best_pick}</span></div>
+            <p style="font-size:0.9rem; line-height:1.5; margin:10px 0 0; color:#cbd5e1;">
+              ${p.analysis_km}
+            </p>
+          </div>
+        `;
+      } catch (e) {
+        resBox.innerHTML = `<div style="color:#ef4444; font-size:0.9rem; margin-top:8px;">Error: ${e.message}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔄 វិភាគម្តងទៀត";
+      }
+    }
+
+    loadMatches();
+  </script>
+</body>
+</html>
